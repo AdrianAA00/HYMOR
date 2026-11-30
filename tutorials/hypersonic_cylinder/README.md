@@ -205,6 +205,8 @@ n_modes = 10;
 
 Computes the `n_modes` most relevant eigenvalues of **L** and their associated eigenvectors (modes). The `EIGENVALUES` function internally selects the eigensolver based on `solution.stability_analysis.eigenvalue_solver` (CPU LU decomposition or GPU-accelerated Arnoldi iteration). You will see that some eigenvalues return identically 0.0 + 0.0i. The reason for this is that the disturbances upstream from the shock are set to zero in this analysis, only downstream disturbances are allowed. Therefore, because of this eigenmodes related to pure freestream disturbances have identically 0 eigenvalues, they belong to the kernel of the linear operator.
 
+> **Outflow sponge (on by default, `solution.stability_analysis.outflow_damping`).** The sponge also damps the frozen cells beyond the shock, which moves these zero eigenvalues to `-strength` (`-10`). With the sponge, the two zero eigenvalues no longer appear: the list starts with the leading physical mode, `sigma = -0.158`, which is `mode = 1` instead of `mode = 3`. Without the sponge, the zero eigenvalues fill part of the requested `n_modes`. See [Effect of the outflow sponge](#effect-of-the-outflow-sponge).
+
 Each eigenvalue `sigma = sigma_r + i*sigma_i`:
 - **sigma_r > 0**: unstable (growing) mode.
 - **sigma_r < 0**: stable (decaying) mode.
@@ -360,6 +362,25 @@ Plots both the upstream freestream disturbance pattern and the resulting perturb
 <td></td>
 </tr>
 </table>
+
+### Effect of the outflow sponge
+
+`LINEARIZE_L` subtracts a damping layer (sponge) from the linear operator, `dq'/dt = L q' - sigma q'`, in the last 5 % of the cells next to the `outflow_NRCBC` boundary (`chi1`): `sigma` ramps smoothly from 0 to `strength = 10` at the boundary. It acts on the perturbations only; the base flow is unchanged. The sponge is added because a truncated outflow is not perfectly non-reflecting for the linear operator: disturbances that reach it can partially reflect or pile up next to the boundary. The resulting modes and gains then depend on where the domain is cut, not on the physics. The sponge absorbs these disturbances before they reach the boundary. The trade-off is that energy that legitimately reaches the outflow inside a time horizon is damped too, which lowers the gains slightly. To recover the previous results, set `solution.stability_analysis.outflow_damping.enabled = false`.
+
+Same base flow (400 x 80, Re = 20000), without and with the sponge:
+
+| Quantity | Without sponge | With sponge |
+|----------|----------------|-------------|
+| Leading eigenvalues | `0`, `0`, `-0.158`, `-0.410`, `-0.432 ± 0.069i` | `-0.158`, `-0.411`, `-0.432 ± 0.069i`, `-0.465 ± 0.176i` |
+| Transient growth `G(T)`, `T = 0.5 / 1.0 / 1.5` | 3.85 / 7.57 / 10.92 | 3.85 / 7.57 / 10.85 |
+| Freestream receptivity gain (`T_TGF = 5`, mode 1) | 4780 | 4509 |
+
+In this case, the sponge changes little, and the results without it are reliable:
+- The leading eigenvalue is unchanged. The decay rates of the more damped modes, which carry 50–60 % of their energy in the last 10 % of the domain, shift by up to about 0.01.
+- The transient growth optimals start near the shock and the stagnation region, so their gains are unchanged up to `T = 1`. At `T = 1.5`, part of the disturbance has reached the layer, and the gain drops by 0.6 %.
+- The freestream receptivity gain drops by about 6 %, because by `T_TGF = 5` the amplified disturbance has been advected into the layer. This energy is removed, not reflected, so the result without the sponge is slightly higher but not spurious.
+
+The only artifact without the sponge is the pair of zero eigenvalues of the frozen cells; they are not flow modes.
 
 ### References
 

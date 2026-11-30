@@ -65,7 +65,8 @@ function FREESTREAM_RECEPTIVITY(A_, s::Dict{String,Any}, n_modes::Int, T, w_inft
 
     ## Detect GPU availability
     use_gpu = CUDA.functional()
-    N_set_0 = 4 * s["mesh"]["Nchi"] * s["mesh"]["Neta"]
+    # Downstream DoFs zeroed at t = 0: flow cells and, with perturb_shock, the shock displacement
+    N_set_0 = 4 * s["mesh"]["Nchi"] * s["mesh"]["Neta"] + s["stability_analysis"]["perturb_shock"] * s["mesh"]["Nchi"]
     n = size(A_, 1)
 
     if use_gpu

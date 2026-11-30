@@ -25,7 +25,8 @@ function [V, D, T_opt] = FREESTREAM_RECEPTIVITY(A_, s, n_modes, T, w_infty)
 %       - The matrix exponential is approximated with a 5th-order Taylor series.
 %       - Largest gains by BLOCK_LANCZOS on the GPU (blocks of 4 vectors per
 %         propagation) and by eigs (Lanczos) on the CPU.
-%       - Downstream DoFs are zeroed at t=0 so that only freestream forcing
+%       - Downstream DoFs (flow cells and, with perturb_shock, the shock
+%         displacement) are zeroed at t=0 so that only freestream forcing
 %         drives the response (freestream_disturbances = true).
 %
 % Part of: Hypersonics Stability MATLAB Solver - Transient Growth Freestream Module
@@ -60,7 +61,8 @@ function [V, D, T_opt] = FREESTREAM_RECEPTIVITY(A_, s, n_modes, T, w_infty)
 
     %% Device of the time stepper
     use_gpu = USE_GPU(s, A_);
-    N_set_0 = numel(PERTURBATION_FIELDS(s)) * s.mesh.Nchi * s.mesh.Neta;   % downstream DoFs, zero at t = 0
+    N_set_0 = numel(PERTURBATION_FIELDS(s)) * s.mesh.Nchi * s.mesh.Neta ...   % downstream DoFs, zero at t = 0:
+        + s.stability_analysis.perturb_shock * s.mesh.Nchi;                 % flow cells and shock displacement
     prop = TAYLOR_PROPAGATOR(A_, dt, use_gpu, true);
     C = prop.matrix(C_no_exp_);
     apply = @(x) CONSTRUCT_C(x, prop, C, n_t, N_set_0);
