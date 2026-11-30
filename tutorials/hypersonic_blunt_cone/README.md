@@ -173,6 +173,8 @@ n_modes = 10;
 
 Computes the n_modes most relevant eigenvalues of L and their associated eigenvectors (modes). The EIGENVALUES function internally selects the eigensolver based on solution.stability_analysis.eigenvalue_solver (CPU LU decomposition or GPU-accelerated Arnoldi iteration). You will see that some eigenvalues return identically 0.0 + 0.0i. The reason for this is that the disturbances upstream from the shock are set to zero in this analysis, only downstream disturbances are allowed. Therefore, because of this eigenmodes related to pure freestream disturbances have identically 0 eigenvalues, they belong to the kernel of the linear operator.
 
+> **Outflow sponge (on by default, `solution.stability_analysis.outflow_damping`).** The sponge also damps the frozen cells beyond the shock, which moves these zero eigenvalues to `-strength` (`-10`). With the sponge, the zero eigenvalues no longer appear, and the list starts with the leading physical mode, `sigma = -0.180` (`mode = 1`). The `mode = 3` of Step 9 then shows a more damped mode. See [Effect of the outflow sponge](#effect-of-the-outflow-sponge).
+
 Each eigenvalue `sigma = sigma_r + i*sigma_i`:
 - **sigma_r > 0**: unstable mode.
 - **sigma_r < 0**: stable mode.
@@ -254,7 +256,7 @@ PLOT_MODES(freestream_disturbances, L, solution, chemistry, V_TGD(:,mode,time_op
 | `mode` | Optimal mode index (1 = largest gain, 2 = second-largest, etc.). |
 | `T_plot` | Time at which to show the perturbation. `0` = initial (optimal) perturbation shape. |
 
-We select `mode = 2`, because the other first mode is spurious (caused by grid level frequency numerical reflection at the outflow). The figures below show the optimal non-modal perturbation for the blunted cone. The initial optimal disturbance (left) is concentrated at the boundary layer. After evolving to `T_plot = 2.5` (right), the perturbation has amplified and spread through the boundary layer.
+We select `mode = 2`, because the other first mode is spurious (caused by grid level frequency numerical reflection at the outflow). With the outflow sponge (default), this spurious mode disappears: modes 1 and 2 become a pair of the same boundary-layer optimal (`G = 32.5` and `32.3`), so `mode = 2` still shows the physical mechanism. See [Effect of the outflow sponge](#effect-of-the-outflow-sponge). The figures below show the optimal non-modal perturbation for the blunted cone. The initial optimal disturbance (left) is concentrated at the boundary layer. After evolving to `T_plot = 2.5` (right), the perturbation has amplified and spread through the boundary layer.
 
 <table>
 <tr>
@@ -400,6 +402,26 @@ Computes and prints the Chu-norm energy decomposition for the freestream recepti
 <td align="center"><img src="figures/freestream_growth_cropped-1.png" width="400"><br><b>Figure 6</b> Freestream receptivity energy growth, decomposed into total, acoustic, entropic, and kinetic energy components.</td>
 </tr>
 </table>
+
+### Effect of the outflow sponge
+
+`LINEARIZE_L` subtracts a damping layer (sponge) from the linear operator, `dq'/dt = L q' - sigma q'`, in the last 5 % of the cells next to the `outflow_NRCBC` boundary (`chi1`): `sigma` ramps smoothly from 0 to `strength = 10` at the boundary. It acts on the perturbations only; the base flow is unchanged. The sponge is added because a truncated outflow is not perfectly non-reflecting for the linear operator. Short-wavelength disturbances can partially reflect at the boundary, and the energy that reaches the outflow corner piles up there. The optimizers then find modes and gains that depend on where the domain is cut, not on the physics. The sponge absorbs these disturbances before they reach the boundary. The trade-off is that energy that legitimately reaches the outflow inside a time horizon is damped too. To recover the previous results, set `solution.stability_analysis.outflow_damping.enabled = false`.
+
+Same base flow (1600 x 200, Re = 100000), without and with the sponge:
+
+| Quantity | Without sponge | With sponge |
+|----------|----------------|-------------|
+| Leading eigenvalues | `0`, `0`, `-0.138`, `-0.253`, `-0.380 ± 0.105i` | `-0.180`, `-0.349`, `-0.578`, `-0.605 ± 0.106i` |
+| Transient growth `G(T = 3)`, modes 1 to 3 | 61.1 (spurious), 41.0, 40.3 | 32.5, 32.3, 28.2 |
+| Max energy gain of the plotted mode (`mode = 2`, `T_f = 5`) | 41.6 | 33.9 |
+| Freestream receptivity gain (`T_TGF = 5`, mode 1) | 1921 | 1919 |
+| Max energy gain of the receptivity mode (`T_f = 10`) | 2331 | 2273 |
+
+On this geometry, several results without the sponge are spurious or inflated:
+- **Transient growth mode 1 is spurious** (`G = 61.1`). It starts with 84 % of its energy in the last 5 % of the cells, at the outflow/wall corner, and stays there. With the sponge it is gone.
+- **The physical optimal's gain is inflated** (mode 2 without the sponge). It has the same boundary-layer structure as the optimal with the sponge, but by `T = 3` it has been advected into the outflow region, where 74 % of its energy sits without the sponge. The gain drops from 41.0 to 32.5 (−21 %). Part of this drop is energy that physically leaves the domain, so treat the two values as bounds on the outflow sensitivity rather than one exact value.
+- **The eigenvalues are outflow-dependent either way.** The eigenmodes carry 70–99 % of their energy in the last 10 % of the domain, so their decay rates are set by the domain truncation and shift by 0.04–0.15 with the sponge. Use them as qualitative information.
+- **The freestream receptivity gain is robust** (−0.1 %; −2.5 % on the integrated maximum), because it is dominated by the amplification across the shock near the stagnation region.
 
 ### References
 
